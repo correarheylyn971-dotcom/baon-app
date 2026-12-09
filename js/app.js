@@ -1,9 +1,26 @@
 /** app.js — BAON single-page app: routing, views, events. MIT */
+import * as calc from './budget.js';
+
+import * as db from './db.js';
 
 const view = document.getElementById('view');
 
 const toastEl = document.getElementById('toast');
 
+/* ---------- state: the data the screens show ---------- */
+
+const DEFAULT_BUDGET = {
+
+    amount: 1000, period: 'weekly', startDate: calc.toISODate(new Date()),
+
+};
+const state = { budget: DEFAULT_BUDGET, expenses: [] };
+
+async function loadState() {
+
+    state.budget = await db.getSetting('budget', DEFAULT_BUDGET);
+
+}
 /* ---------- helpers ---------- */
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
@@ -12,33 +29,33 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ESC[ch]);
 
 function toast(msg, action) {
 
-toastEl.innerHTML = `<span>${esc(msg)}</span>`;
+    toastEl.innerHTML = `<span>${esc(msg)}</span>`;
 
-if (action) {
+    if (action) {
 
-const b = document.createElement('button');
+        const b = document.createElement('button');
 
-b.textContent = action.label;
+        b.textContent = action.label;
 
-b.onclick = action.run;
+        b.onclick = action.run;
 
-toastEl.append(b);
+        toastEl.append(b);
 
-}
+    }
 
-toastEl.hidden = false;
+    toastEl.hidden = false;
 
-clearTimeout(toast.timer);
+    clearTimeout(toast.timer);
 
-const hide = () => { toastEl.hidden = true; };
+    const hide = () => { toastEl.hidden = true; };
 
-if (!action) toast.timer = setTimeout(hide, 2500);
+    if (!action) toast.timer = setTimeout(hide, 2500);
 }
 /* ---------- views (placeholders for now) ---------- */
 
 function renderHome() {
 
-view.innerHTML = `<section class="card"><h2>Home</h2>
+    view.innerHTML = `<section class="card"><h2>Home</h2>
 
 <p class="muted">Your remaining baon will show here.</p></section>`;
 
@@ -46,7 +63,7 @@ view.innerHTML = `<section class="card"><h2>Home</h2>
 
 function renderAdd() {
 
-view.innerHTML = `<section class="card"><h2>Add expense</h2>
+    view.innerHTML = `<section class="card"><h2>Add expense</h2>
 
 <p class="muted">The expense form will go here.</p></section>`;
 
@@ -54,7 +71,7 @@ view.innerHTML = `<section class="card"><h2>Add expense</h2>
 
 function renderHistory() {
 
-view.innerHTML = `<section class="card"><h2>History</h2>
+    view.innerHTML = `<section class="card"><h2>History</h2>
 
 <p class="muted">Your expenses will be listed here.</p></section>`;
 
@@ -62,40 +79,69 @@ view.innerHTML = `<section class="card"><h2>History</h2>
 
 function renderSettings() {
 
-view.innerHTML = `<section class="card"><h2>My baon</h2>
+    const b = state.budget;
 
-<p class="muted">The budget form will go here.</p></section>`;
+    const opt = (p) =>
+        `<option ${p === b.period ? 'selected' : ''}>${p}</option>`;
+
+    view.innerHTML = `
+
+<section class="card">
+
+<h2>My baon</h2>
+
+<form id="budgetForm">
+
+<label>Allowance amount (₱)
+
+<input name="amount" type="number" min="1" step="0.01"
+
+value="${b.amount}" required></label>
+
+<label>Every
+
+<select name="period">
+
+${['daily', 'weekly', 'monthly'].map(opt).join('')}
+
+</select></label>
+
+<label>Starting
+
+<input name="startDate" type="date"
+
+value="${b.startDate}" required></label>
+
+<button class="btn lime">Save budget</button>
+
+</form>
+
+</section>`;
+
+    document.getElementById('budgetForm').onsubmit = saveBudget;
 
 }
-/* ---------- router ---------- */
 
-const routes = {
+async function saveBudget(ev) {
 
-home: renderHome, add: renderAdd,
+    ev.preventDefault();
 
-history: renderHistory, settings: renderSettings,
+    const d = Object.fromEntries(new FormData(ev.target));
 
-};
+    state.budget = {
 
-async function router() {
+        amount: Number(d.amount), period: d.period, startDate: d.startDate,
 
-const name = location.hash.replace('#/', '') || 'home';
+    };
 
-const render = routes[name] ?? renderHome;
+    await db.setSetting('budget', state.budget);
 
-document.querySelectorAll('.tabbar a').forEach((a) =>
-
-a.classList.toggle('active', a.dataset.route === name));
-
-await render();
-
-window.scrollTo(0, 0);
-
-view.focus({ preventScroll: true });
-
+    toast('Budget saved ✅');
 }
-
 /* ---------- start ---------- */
 
 window.addEventListener('hashchange', router);
+
+await loadState();
+
 router();
